@@ -6,6 +6,7 @@ import jnr.ffi.types.size_t;
 import kr.codesquad.fuse.model.MemoryDirectory;
 import kr.codesquad.fuse.model.MemoryFile;
 import kr.codesquad.fuse.model.MemoryNode;
+import kr.codesquad.fuse.model.MemorySymlink;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.serce.jnrfuse.ErrorCodes;
@@ -14,6 +15,7 @@ import ru.serce.jnrfuse.FuseStubFS;
 import ru.serce.jnrfuse.struct.FileStat;
 import ru.serce.jnrfuse.struct.FuseFileInfo;
 import ru.serce.jnrfuse.struct.Statvfs;
+import ru.serce.jnrfuse.struct.Timespec;
 
 /**
  * FUSE 파일시스템 구현체.
@@ -257,6 +259,96 @@ public class MemoryFuse extends FuseStubFS {
         MemoryNode node = fs.getNode(path);
         if (node == null) return -ErrorCodes.ENOENT();
         if (node.isDirectory()) return -ErrorCodes.EISDIR();
+        return 0;
+    }
+
+    /**
+     * chmod: 파일/디렉토리 권한을 변경합니다.
+     *
+     * chmod 명령어 사용 시 호출됩니다.
+     * mode에는 파일 타입 비트는 포함되지 않고 권한 비트만 포함됩니다.
+     * 기존 파일 타입 비트를 유지하면서 권한만 교체합니다.
+     */
+    @Override
+    public int chmod(String path, long mode) {
+        log.debug("chmod: {} (mode=0{:o})", path, mode);
+        MemoryNode node = fs.getNode(path);
+        if (node == null) return -ErrorCodes.ENOENT();
+        // 파일 타입 비트(상위 4비트)는 유지하고 권한 비트만 교체
+        int fileTypeBits = node.getMode() & 0170000;
+        node.setMode(fileTypeBits | (int)(mode & 07777));
+        return 0;
+    }
+
+    /**
+     * chown: 파일/디렉토리 소유자를 변경합니다.
+     *
+     * chown 명령어 사용 시 호출됩니다.
+     * uid=-1 또는 gid=-1이면 해당 값을 변경하지 않습니다.
+     */
+    @Override
+    public int chown(String path, long uid, long gid) {
+        log.debug("chown: {} (uid={}, gid={})", path, uid, gid);
+        MemoryNode node = fs.getNode(path);
+        if (node == null) return -ErrorCodes.ENOENT();
+        if (uid != -1) node.setUid((int) uid);
+        if (gid != -1) node.setGid((int) gid);
+        return 0;
+    }
+
+    /**
+     * utimens: 파일의 접근 시간과 수정 시간을 설정합니다.
+     *
+     * touch 명령어 사용 시 호출됩니다.
+     * times[0] = atime, times[1] = mtime
+     * times가 null이면 현재 시간으로 설정합니다.
+     */
+    @Override
+    public int utimens(String path, Timespec[] times) {
+        log.debug("utimens: {}", path);
+        MemoryNode node = fs.getNode(path);
+        if (node == null) return -ErrorCodes.ENOENT();
+        if (times == null || times.length < 2) {
+            node.touchAtime();
+            node.touchMtime();
+        } else {
+            node.setTimes(times[0].tv_sec.longValue(), times[1].tv_sec.longValue());
+        }
+        return 0;
+    }
+
+    /**
+     * symlink: 심볼릭 링크를 생성합니다.
+     *
+     * ln -s target linkpath 사용 시 호출됩니다.
+     * target: 링크가 가리킬 경로 (절대 또는 상대)
+     * linkpath: 생성할 링크의 경로
+     */
+    @Override
+    public int symlink(String target, String linkpath) {
+        log.debug("symlink: {} → {}", linkpath, target);
+        if (fs.getNode(linkpath) != null) return -ErrorCodes.EEXIST();
+        boolean ok = fs.createSymlink(linkpath, target);
+        return ok ? 0 : -ErrorCodes.ENOENT();
+    }
+
+    /**
+     * readlink: 심볼릭 링크의 대상 경로를 반환합니다.
+     *
+     * readlink 명령어, ls -la 등에서 호출됩니다.
+     * 대상 경로를 buf에 null-terminated 문자열로 씁니다.
+     */
+    @Override
+    public int readlink(String path, Pointer buf, @size_t long size) {
+        log.debug("readlink: {}", path);
+        MemoryNode node = fs.getNode(path);
+        if (node == null) return -ErrorCodes.ENOENT();
+        if (!(node instanceof MemorySymlink link)) return -ErrorCodes.EINVAL();
+
+        byte[] target = link.getTarget().getBytes();
+        int len = (int) Math.min(target.length, size - 1);
+        buf.put(0, target, 0, len);
+        buf.putByte(len, (byte) 0);  // null terminator
         return 0;
     }
 

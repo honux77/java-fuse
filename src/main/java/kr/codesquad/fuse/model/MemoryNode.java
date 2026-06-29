@@ -67,6 +67,13 @@ public abstract class MemoryNode {
         this.ctime = System.currentTimeMillis() / 1000L;
     }
 
+    /** utimens 시스템 콜: atime과 mtime을 명시적으로 설정합니다 */
+    public void setTimes(long atimeSec, long mtimeSec) {
+        this.atime = atimeSec;
+        this.mtime = mtimeSec;
+        this.ctime = System.currentTimeMillis() / 1000L;
+    }
+
     /** 파일인지 디렉토리인지 반환 */
     public abstract boolean isDirectory();
 

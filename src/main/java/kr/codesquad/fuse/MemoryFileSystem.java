@@ -3,11 +3,11 @@ package kr.codesquad.fuse;
 import kr.codesquad.fuse.model.MemoryDirectory;
 import kr.codesquad.fuse.model.MemoryFile;
 import kr.codesquad.fuse.model.MemoryNode;
+import kr.codesquad.fuse.model.MemorySymlink;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * 메모리 기반 파일시스템의 핵심 로직.
@@ -122,6 +122,16 @@ public class MemoryFileSystem {
             return true;
         }
         return false;
+    }
+
+    /** 심볼릭 링크를 생성합니다 */
+    public synchronized boolean createSymlink(String path, String target) {
+        ParentAndName pan = getParentAndName(path);
+        if (pan == null || pan.parent.contains(pan.name)) return false;
+        MemorySymlink link = new MemorySymlink(target);
+        pan.parent.put(pan.name, link);
+        log.debug("Created symlink: {} → {}", path, target);
+        return true;
     }
 
     /** 노드를 이동/이름변경합니다 */
