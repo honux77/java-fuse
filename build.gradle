@@ -1,0 +1,40 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'kr.codesquad'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // jnr-fuse: Java binding for FUSE (Filesystem in Userspace)
+    implementation 'com.github.serceman:jnr-fuse:0.5.7'
+
+    // SLF4J + Logback for logging
+    implementation 'org.slf4j:slf4j-api:2.0.13'
+    implementation 'ch.qos.logback:logback-classic:1.5.6'
+}
+
+application {
+    mainClass = 'kr.codesquad.fuse.Main'
+    // libfuse2 library path (extracted locally since system only has libfuse3)
+    applicationDefaultJvmArgs = [
+        "-Djava.library.path=${projectDir}/libs/native",
+        "--add-opens=java.base/java.nio=ALL-UNNAMED"
+    ]
+}
+
+run {
+    if (project.hasProperty('mountPoint')) {
+        args project.getProperty('mountPoint')
+    }
+}
